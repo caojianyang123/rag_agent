@@ -16,18 +16,23 @@ _mcp_tools: list = []
 
 async def init_mcp():
     global _mcp_client, _mcp_tools
-    python_exe = sys.executable
-    server_script = os.path.join(os.path.dirname(os.path.dirname(__file__)), "mcp_server.py")
+    try:
+        python_exe = sys.executable
+        server_script = os.path.join(os.path.dirname(os.path.dirname(__file__)), "mcp_server.py")
 
-    _mcp_client = MultiServerMCPClient({
-        "enterprise-qa-tools": {
-            "command": python_exe,
-            "args": [server_script],
-            "transport": "stdio",
-        }
-    })
-    _mcp_tools = await _mcp_client.get_tools()
-    logger.info(f"MCP loaded: {[t.name for t in _mcp_tools]}")
+        _mcp_client = MultiServerMCPClient({
+            "enterprise-qa-tools": {
+                "command": python_exe,
+                "args": [server_script],
+                "transport": "stdio",
+            }
+        })
+        _mcp_tools = await _mcp_client.get_tools()
+        logger.info(f"MCP loaded: {[t.name for t in _mcp_tools]}")
+    except Exception as e:
+        logger.warning(f"MCP initialization failed: {e}. Running without MCP tools.")
+        _mcp_client = None
+        _mcp_tools = []
 
 
 async def shutdown_mcp():
@@ -64,13 +69,23 @@ SYSTEM_PROMPT = """你是一个企业智能问答助手。你的核心职责是�
 
 
 def get_llm():
-    return ChatOpenAI(
-        model=settings.LLM_MODEL,
-        api_key=settings.DASHSCOPE_API_KEY,
-        base_url=settings.DASHSCOPE_BASE_URL,
-        temperature=0.7,
-        max_tokens=2048,
-    )
+    if settings.DASHSCOPE_API_KEY:
+        return ChatOpenAI(
+            model=settings.LLM_MODEL,
+            api_key=settings.DASHSCOPE_API_KEY,
+            base_url=settings.DASHSCOPE_BASE_URL,
+            temperature=0.7,
+            max_tokens=2048,
+        )
+    else:
+        from langchain_ollama import ChatOllama
+        logger.info(f"Using Ollama model: {settings.OLLAMA_MODEL}")
+        return ChatOllama(
+            model=settings.OLLAMA_MODEL,
+            base_url=settings.OLLAMA_BASE_URL,
+            temperature=0.7,
+            max_tokens=2048,
+        )
 
 
 def create_qa_agent():

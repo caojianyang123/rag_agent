@@ -8,7 +8,7 @@ services:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: enterprise_qa
     ports:
-      - "3306:3306"
+      - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -25,11 +25,49 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      test: ["CMD-SHELL", "ps aux | grep -v grep | grep ollama || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
 
+  backend:
+    build: .
+    container_name: enterprise-qa-backend
+    environment:
+      - DATABASE_URL=mysql+mysqlconnector://root:root@mysql:3306/enterprise_qa
+      - DASHSCOPE_API_KEY=sk-184f9ce6994d4358967d8dc4746c5016
+      - DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+      - LLM_MODEL=qwen3.7-max
+      - EMBEDDING_MODEL=text-embedding-v4
+      - OLLAMA_MODEL=qwen2.5:1.5b
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - CHROMA_DB_PATH=/app/data/chroma
+      - DOCS_PATH=/app/data/docs
+      - JWT_SECRET_KEY=your-secret-key-change-in-production
+      - JWT_ALGORITHM=HS256
+      - JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - PORT=8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    volumes:
+      - chroma_data:/app/data/chroma
+      - docs_data:/app/data/docs
+
+  frontend:
+    build: ./frontend
+    container_name: enterprise-qa-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
 volumes:
   mysql_data:
   ollama_data:
+  chroma_data:
+  docs_data:
